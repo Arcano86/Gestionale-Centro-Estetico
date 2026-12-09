@@ -127,12 +127,43 @@
     e.style.borderLeftColor = coloreOp(a.operatrice_id);
     return e;
   }
+  /* mini calendario del mese: un tocco su un giorno porta alla vista Giorno */
+  function vistaMese() {
+    if (!V.mese) V.mese = new Date(V.giorno.getFullYear(), V.giorno.getMonth(), 1);
+    const m = V.mese, oggiS = C.fmtData(new Date()), selS = C.fmtData(V.giorno);
+    const conta = {}, aperti = {};
+    lista("appuntamenti").forEach((a) => {
+      if (a.stato === "annullato") return;
+      const g = (a.inizio || "").slice(0, 10);
+      conta[g] = (conta[g] || 0) + 1;
+      if (g <= oggiS && C.statoIncasso(a).da) aperti[g] = true;
+    });
+    const nomiMese = m.toLocaleDateString("it-IT", { month: "long", year: "numeric" });
+    const nav = h("div", { class: "giorno" },
+      h("button", { onclick: () => { V.mese = new Date(m.getFullYear(), m.getMonth() - 1, 1); disegna(); } }, "‹"),
+      h("div", { class: "tit" }, nomiMese),
+      h("button", { onclick: () => { V.mese = new Date(m.getFullYear(), m.getMonth() + 1, 1); disegna(); } }, "›"),
+      h("button", { onclick: () => { V.mese = new Date(new Date().getFullYear(), new Date().getMonth(), 1); V.giorno = midnight(new Date()); disegna(); } }, "Oggi"));
+    const griglia = h("div", { class: "mese" }, ["L", "M", "M", "G", "V", "S", "D"].map((x) => h("div", { class: "gs" }, x)));
+    const inizio = lunedi(m), ultimo = new Date(m.getFullYear(), m.getMonth() + 1, 0);
+    const righe = Math.ceil(((ultimo - inizio) / 86400000 + 1) / 7);
+    for (let k = 0; k < righe * 7; k++) {
+      const g = addDays(inizio, k), gs = C.fmtData(g), n = conta[gs] || 0;
+      griglia.append(h("button", { class: "cella" + (g.getMonth() !== m.getMonth() ? " fuori" : "") + (gs === oggiS ? " oggi" : "") + (gs === selS ? " sel" : ""),
+        "aria-label": titolo(g) + (n ? `, ${n} appuntamenti` : ""), onclick: () => { V.giorno = g; V.modo = "giorno"; disegna(); } },
+        h("span", { class: "dn" }, String(g.getDate())), n ? h("span", { class: "nn" }, String(n)) : null, aperti[gs] ? h("span", { class: "pt" }, "") : null));
+    }
+    return [nav, griglia, h("p", { class: "ruolo" }, "Il numero indica gli appuntamenti del giorno; il punto rosso i giorni con incassi ancora da registrare.")];
+  }
+
   function vistaAgenda() {
     const d = V.giorno, sett = V.modo === "settimana";
     const passo = sett ? 7 : 1;
     const inp = h("input", { type: "date", value: C.fmtData(d), onchange: (ev) => { if (ev.target.value) { const [y, m, g] = ev.target.value.split("-").map(Number); V.giorno = new Date(y, m - 1, g); disegna(); } } });
-    const out = [
-      h("div", { class: "sw" }, ["giorno", "settimana"].map((m) => h("button", { class: "btn" + (V.modo === m ? " on" : ""), onclick: () => { V.modo = m; disegna(); } }, m === "giorno" ? "Giorno" : "Settimana"))),
+    const modi = [["giorno", "Giorno"], ["settimana", "Settimana"], ["mese", "Mese"]];
+    const sw = h("div", { class: "sw" }, modi.map(([m, t]) => h("button", { class: "btn" + (V.modo === m ? " on" : ""), onclick: () => { V.modo = m; if (m === "mese") V.mese = new Date(V.giorno.getFullYear(), V.giorno.getMonth(), 1); disegna(); } }, t)));
+    if (V.modo === "mese") return [sw, vistaMese()];
+    const out = [sw,
       h("div", { class: "giorno" }, h("button", { onclick: () => { V.giorno = addDays(d, -passo); disegna(); } }, "‹"), inp,
         h("button", { onclick: () => { V.giorno = addDays(d, passo); disegna(); } }, "›"),
         h("button", { onclick: () => { V.giorno = midnight(new Date()); disegna(); } }, "Oggi")),
@@ -151,6 +182,64 @@
       out.push(box);
     }
     return out;
+  }
+
+  /* ---------- "+": linea del tempo come sul PC. Un tocco su giorno e ora apre il modulo già compilato. */
+  function apriTimeline(pre) {
+    pre = pre || {};
+    let g = midnight(V.giorno);
+    const PX = 48;                                        // pixel per ora
+    const cont = h("div", {});
+    const foglio = apriFoglio("Scegli giorno e ora", cont);
+    const vaiForm = (extra) => { chiudiFoglio(); setTimeout(() => formAppuntamento(null, Object.assign({}, pre, { data: C.fmtData(g) }, extra)), 80); };
+    function disegnaTl() {
+      const ops = lista("operatrici").sort((x, y) => (x.nome || "").localeCompare(y.nome || "", "it"));
+      const apps = appDelGiorno(g);
+      let ini = 8 * 60, fin = 20 * 60;
+      apps.forEach((a) => { const i = C.leggiInizio(a.inizio); if (!i) return; const m = i.getHours() * 60 + i.getMinutes();
+        ini = Math.min(ini, Math.floor(m / 60) * 60); fin = Math.max(fin, Math.ceil((m + (a.durata || 0)) / 60) * 60); });
+      fin = Math.min(Math.max(fin, ini + 60), 24 * 60);
+      const alt = ((fin - ini) * PX) / 60;
+      const colonne = ops.length ? ops : [{ uid: "", nome: "" }];
+      const inp = h("input", { type: "date", value: C.fmtData(g), onchange: (ev) => { if (ev.target.value) { const [y, m, d] = ev.target.value.split("-").map(Number); g = new Date(y, m - 1, d); disegnaTl(); } } });
+      const testa = h("div", { class: "tl-testa" }, h("div", { class: "tl-ore-v" }), colonne.map((o) => h("div", { class: "tl-nome" }, o.nome)));
+      const ore = h("div", { class: "tl-ore" });
+      ore.style.height = alt + "px";
+      for (let m = ini; m < fin; m += 60) { const e = h("div", { class: "tl-ora" }, pad(m / 60) + ":00"); e.style.top = ((m - ini) * PX) / 60 + "px"; ore.append(e); }
+      const cols = h("div", { class: "tl-cols" });
+      let rif = null;
+      const adesso = new Date(), mAdesso = adesso.getHours() * 60 + adesso.getMinutes(), eOggi = C.fmtData(adesso) === C.fmtData(g);
+      colonne.forEach((o, idx) => {
+        const col = h("div", { class: "tl-col", "aria-label": "Colonna " + (o.nome || "agenda") });
+        col.style.height = alt + "px";
+        col.addEventListener("click", (ev) => {
+          if (ev.target !== col) return;
+          const min = ini + Math.floor(((ev.offsetY * 60) / PX) / 15) * 15;
+          vaiForm({ ora: pad(Math.floor(min / 60)) + ":" + pad(min % 60), op: o.uid || undefined });
+        });
+        apps.filter((a) => (S.dati.operatrici[a.operatrice_id] ? a.operatrice_id === o.uid : idx === 0)).forEach((a) => {
+          const i = C.leggiInizio(a.inizio); if (!i) return;
+          const m = i.getHours() * 60 + i.getMinutes();
+          const b = h("button", { class: "tl-blk", onclick: (ev) => { ev.stopPropagation(); chiudiFoglio(); setTimeout(() => formAppuntamento(a), 80); } },
+            h("b", {}, hhmm(i)), " " + C.nomeCliente(a));
+          b.style.top = ((m - ini) * PX) / 60 + "px"; b.style.height = Math.max(((a.durata || 30) * PX) / 60, 22) + "px";
+          b.style.borderLeftColor = coloreOp(a.operatrice_id);
+          col.append(b);
+          if (!rif) { rif = b; }
+        });
+        if (eOggi && mAdesso >= ini && mAdesso <= fin) { const l = h("div", { class: "tl-adesso" }); l.style.top = ((mAdesso - ini) * PX) / 60 + "px"; col.append(l); if (idx === 0) rif = l; }
+        cols.append(col);
+      });
+      cont.replaceChildren(
+        h("div", { class: "giorno" }, h("button", { onclick: () => { g = addDays(g, -1); disegnaTl(); } }, "‹"), inp,
+          h("button", { onclick: () => { g = addDays(g, 1); disegnaTl(); } }, "›"), h("button", { onclick: () => { g = midnight(new Date()); disegnaTl(); } }, "Oggi")),
+        h("div", { class: "giorno" }, h("div", { class: "tit" }, titolo(g))),
+        h("button", { class: "btn pri larga", onclick: () => vaiForm({}) }, "Continua senza scegliere l'orario"),
+        h("p", { class: "ruolo" }, "Oppure tocca uno spazio libero: il modulo si apre già con giorno, ora e operatrice."),
+        h("div", { class: "tl-scroll" }, testa, h("div", { class: "tl-corpo" }, ore, cols)));
+      if (rif) setTimeout(() => { try { rif.scrollIntoView({ block: "center" }); } catch (e) { /* niente */ } }, 30);
+    }
+    disegnaTl();
   }
 
   /* ---------- clienti */
@@ -190,7 +279,7 @@
       c.telefono ? h("p", {}, "📞 ", h("a", { class: "tel", href: "tel:" + c.telefono.replace(/[^\d+]/g, "") }, c.telefono)) : null,
       c.email ? h("p", { class: "ruolo" }, c.email) : null,
       c.nascita ? h("p", { class: "ruolo" }, "Nata il " + c.nascita) : null,
-      h("div", { class: "azioni" }, h("button", { class: "btn pri", onclick: () => { chiudiFoglio(); setTimeout(() => formAppuntamento(null, { cliente: c.uid }), 50); } }, "Nuovo appuntamento"),
+      h("div", { class: "azioni" }, h("button", { class: "btn pri", onclick: () => { chiudiFoglio(); setTimeout(() => apriTimeline({ cliente: c.uid }), 80); } }, "Nuovo appuntamento"),
         h("button", { class: "btn", onclick: () => { chiudiFoglio(); setTimeout(() => formCliente(c), 50); } }, "Modifica")),
       h("h3", {}, "Ultimi appuntamenti"),
       apps.length ? apps.map((a) => { const i = C.leggiInizio(a.inizio); const tr = S.dati.trattamenti[a.trattamento_id];
@@ -231,11 +320,11 @@
     const cli = h("input", { placeholder: "Cerca o scrivi il nome della cliente", value: nomeIniz, autocomplete: "off" });
     const sugg = h("div", {}), alle = h("div", {});
     const data = h("input", { type: "date", value: inizio0 ? C.fmtData(inizio0) : pre.data || C.fmtData(V.giorno) });
-    const ora = h("input", { type: "time", step: "300", value: inizio0 ? hhmm(inizio0) : "09:00" });
+    const ora = h("input", { type: "time", step: "300", value: inizio0 ? hhmm(inizio0) : pre.ora || "09:00" });
     const dur = h("input", { type: "number", inputmode: "numeric", min: "5", max: "600", step: "5", value: a ? a.durata || "" : "" });
     const prz = h("input", { inputmode: "decimal", placeholder: "come da listino", value: a && a.prezzo != null ? String(a.prezzo).replace(".", ",") : "" });
     if (a) { selOp.value = a.operatrice_id || ""; selTr.value = a.trattamento_id || (a.trattamento_libero ? "__altro" : ""); }
-    else { try { selOp.value = localStorage.getItem("ge_ultima_op") || ""; } catch (e) { /* niente */ } if (ops.length === 1) selOp.value = ops[0].uid; }
+    else { try { selOp.value = localStorage.getItem("ge_op_def") || localStorage.getItem("ge_ultima_op") || ""; } catch (e) { /* niente */ } if (!selOp.value) { try { selOp.value = localStorage.getItem("ge_ultima_op") || ""; } catch (e) { /* niente */ } } if (ops.length === 1) selOp.value = ops[0].uid; if (pre.op) selOp.value = pre.op; }
     const mostraAll = () => alle.replaceChildren(...[banner(S.dati.clienti[cid])].filter(Boolean));
     const mostraTr = () => { trLib.hidden = selTr.value !== "__altro"; };
     selTr.addEventListener("change", () => { mostraTr(); const t = S.dati.trattamenti[selTr.value]; if (t && t.durata) dur.value = t.durata; });
@@ -310,10 +399,9 @@
     const st = C.statoIncasso(a);
     if (st.residuo !== null && cent > st.residuo && !confirm(`${euroC(cent)} supera quanto resta da pagare (${euroC(st.residuo)}). Registrare comunque?`)) return false;
     if (cent > 50000 && !confirm(`Importo elevato: ${euroC(cent)}. Registrare?`)) return false;
-    if (!confirm(`Registrare ${euroC(cent)} (${METODI[metodo]}) per ${C.nomeCliente(a)}?`)) return false;
     await C.registraPagamento(a, cent, metodo);
     sincroDopo();
-    avviso("Incasso registrato. Il numero di ricevuta lo assegna il gestionale sul PC.");
+    avviso(`Registrato ${euroC(cent)} – ${C.nomeCliente(a)}`);
     return true;
   }
   function formIncasso(a) {
@@ -336,54 +424,104 @@
   function leggiGemini() { try { return JSON.parse(localStorage.getItem("ge_gemini")) || {}; } catch (e) { return {}; } }
   function incassoVocale() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const testo = h("textarea", { rows: 3, placeholder: "Es. «Lucia ha pagato cinquanta euro in contanti»" });
-    const stato = h("div", {}), area = h("div", {});
-    let cand = [], scelta = null, imp = null, met = null;
+    if (V.vista !== "agenda") { V.vista = "agenda"; disegna(); }          // sotto il foglio c'è la giornata, da consultare mentre si parla
+    const testo = h("textarea", { rows: 3, placeholder: "Es. «Lucia ha pagato 50 euro in contanti, Anna 35 euro con la carta»" });
+    const stato = h("div", {}), elenco = h("div", {}), riepilogo = h("div", {}), totale = h("p", { class: "ruolo" });
+    const fatti = [];
+    let righe = [];
+    const trova = () => righe.map((r) => ({ r, a: S.dati.appuntamenti[r.sel.value], cent: leggiEuro(r.imp.value), met: r.met.get() }));
+    function aggiornaTotale() {
+      const t = trova().reduce((n, x) => n + (x.cent || 0), 0);
+      totale.textContent = righe.length ? `${righe.length} incass${righe.length === 1 ? "o" : "i"} · totale ${euroC(t)}` : "";
+    }
+    function creaRiga(r, cand) {
+      const ordine = r.migliori.concat(cand.filter((c) => !r.migliori.includes(c)));
+      const sel = h("select", {}, h("option", { value: "" }, "— scegli l'appuntamento —"),
+        ordine.map((c) => { const i = C.leggiInizio(c.inizio); const st = C.statoIncasso(c);
+          return h("option", { value: c.uid }, `${c.cliente} (${c.giorniFa === 0 ? "oggi" : pad(i.getDate()) + "/" + pad(i.getMonth() + 1)} ${hhmm(i)}${st.residuo ? ", da pagare " + euroC(st.residuo) : ""})`); }));
+      if (r.scelto) sel.value = r.scelto.uid;
+      const imp = h("input", { inputmode: "decimal", value: r.cent ? `${Math.floor(r.cent / 100)},${String(r.cent % 100).padStart(2, "0")}` : "" });
+      const met = selettoreMetodo(r.metodo);
+      const msg = r.avvisi.slice();
+      if (!r.scelto && !r.avvisi.some((x) => x.includes("Stessa"))) msg.push(r.migliori.length ? "Più clienti con quel nome: scegli." : "Cliente non riconosciuta: scegli.");
+      if (!r.metodo) msg.push("Metodo non detto: sceglilo.");
+      imp.addEventListener("input", aggiornaTotale);
+      const riga = { r, sel, imp, met };
+      riga.el = h("div", { class: "riga-inc" },
+        h("div", { class: "tt" }, h("span", {}, "« " + r.frase + " »"), h("button", { class: "btn ko", type: "button", "aria-label": "Togli", onclick: () => { righe = righe.filter((x) => x !== riga); disegnaElenco(); } }, "✕")),
+        sel, h("div", { class: "riga2" }, h("div", {}, h("label", {}, "Importo (€)"), imp), h("div", {}, h("label", {}, "Metodo"), met.el)),
+        msg.length ? h("div", { class: "avv" }, msg.join(" ")) : null,
+        h("p", { class: "ruolo" }, r.usatoGemini ? "Letto anche da Gemini. Inviato (ridotto): " + r.ridotto : "Interpretato solo sul telefono."));
+      return riga;
+    }
+    function disegnaElenco() {
+      aggiornaTotale();
+      elenco.replaceChildren(...righe.map((x) => x.el),
+        righe.length ? h("div", { class: "azioni" }, h("button", { class: "btn pri", onclick: registraTutti }, "Registra tutti")) : null);
+    }
     async function interpreta() {
       const frase = testo.value.trim();
       if (!frase) { avviso("Detta o scrivi una frase.", true); return; }
       stato.replaceChildren(h("div", { class: "nota" }, "Interpreto…"));
-      cand = C.daIncassare(7);
-      const r = await GEVoce.interpretaFrase(frase, leggiGemini());
-      const migliori = GEVoce.trovaCandidati(frase, cand);
-      const ordine = migliori.concat(cand.filter((c) => !migliori.includes(c)));
-      const msg = r.avvisi.slice();
-      const sel = h("select", {}, h("option", { value: "" }, "— scegli l'appuntamento —"),
-        ordine.map((c) => { const i = C.leggiInizio(c.inizio); const st = C.statoIncasso(c);
-          return h("option", { value: c.uid }, `${c.cliente} (${c.giorniFa === 0 ? "oggi" : pad(i.getDate()) + "/" + pad(i.getMonth() + 1)} ${hhmm(i)}${st.residuo ? ", da pagare " + euroC(st.residuo) : ""})`); }));
-      if (migliori.length === 1) sel.value = migliori[0].uid;
-      else msg.push(migliori.length ? "Più clienti con quel nome: scegli l'appuntamento." : "Non so a quale cliente si riferisce: scegli l'appuntamento.");
-      imp = h("input", { inputmode: "decimal", value: r.cent ? `${Math.floor(r.cent / 100)},${String(r.cent % 100).padStart(2, "0")}` : "" });
-      met = selettoreMetodo(r.metodo);
-      if (!r.metodo) msg.push("Metodo di pagamento non detto: sceglilo.");
-      scelta = sel;
-      stato.replaceChildren(msg.length ? h("div", { class: "avv" }, msg.join(" ")) : h("div", { class: "nota" }, "Controlla i dati e premi «Registra»."));
-      area.replaceChildren(h("label", {}, "Appuntamento"), sel, h("label", {}, "Importo (€)"), imp, h("label", {}, "Metodo"), met.el,
-        h("p", { class: "ruolo" }, r.usatoGemini ? "Letto anche da Gemini. Testo inviato (ridotto): " + r.ridotto : "Interpretato solo sul telefono: nulla è stato inviato a Gemini."),
-        h("div", { class: "azioni" }, h("button", { class: "btn pri", onclick: async () => {
-          const a = S.dati.appuntamenti[scelta.value];
-          if (!a) { avviso("Scegli l'appuntamento.", true); return; }
-          const cent = leggiEuro(imp.value);
-          if (!cent) { avviso("Importo non valido (es. 35,50).", true); return; }
-          if (!met.get()) { avviso("Scegli il metodo di pagamento.", true); return; }
-          if (await conferma(a, cent, met.get())) chiudiFoglio();
-        } }, "Registra incasso")));
+      const cand = C.candidatiIncasso(V.giorno);
+      const rs = await GEVoce.interpretaMultipla(frase, leggiGemini(), cand);
+      righe = rs.map((r) => creaRiga(r, cand));
+      stato.replaceChildren(righe.length ? h("div", { class: "nota" }, `Ho trovato ${righe.length} incass${righe.length === 1 ? "o" : "i"}. Controlla l'elenco, correggi se serve e premi «Registra tutti».`) : h("div", { class: "avv" }, "Non ho trovato nessun incasso nella frase."));
+      disegnaElenco();
     }
-    let rec = null;
+    async function registraTutti() {
+      const l = trova();
+      for (const x of l) {
+        const nome = x.a ? C.nomeCliente(x.a) : "una riga";
+        if (!x.a) { avviso("Scegli l'appuntamento in ogni riga.", true); return; }
+        if (!x.cent) { avviso(`Importo non valido per ${nome} (es. 35,50).`, true); return; }
+        if (!x.met) { avviso(`Scegli il metodo per ${nome}.`, true); return; }
+      }
+      if (new Set(l.map((x) => x.a.uid)).size < l.length) { avviso("La stessa cliente compare due volte: togli una riga.", true); return; }
+      const righeTesto = l.map((x) => `• ${C.nomeCliente(x.a)} – ${euroC(x.cent)} (${METODI[x.met]})`);
+      const avvisi = [];
+      l.forEach((x) => { const st = C.statoIncasso(x.a);
+        if (st.residuo !== null && x.cent > st.residuo) avvisi.push(`${C.nomeCliente(x.a)}: ${euroC(x.cent)} supera quanto resta da pagare (${euroC(st.residuo)}).`);
+        if (x.cent > 50000) avvisi.push(`${C.nomeCliente(x.a)}: importo elevato.`); });
+      const tot = l.reduce((n, x) => n + x.cent, 0);
+      if (!confirm(`Registrare ${l.length} incass${l.length === 1 ? "o" : "i"} per ${euroC(tot)}?\n\n${righeTesto.join("\n")}${avvisi.length ? "\n\nAttenzione:\n" + avvisi.join("\n") : ""}`)) return;
+      for (const x of l) { await C.registraPagamento(x.a, x.cent, x.met); fatti.push(`✓ ${C.nomeCliente(x.a)} – ${euroC(x.cent)} (${METODI[x.met]})`); }
+      sincroDopo();
+      riepilogo.replaceChildren(h("div", { class: "nota" }, h("b", {}, "Registrati ora:"), ...fatti.flatMap((t) => [h("br"), t])));
+      testo.value = ""; righe = []; stato.replaceChildren(); disegnaElenco(); disegna();
+      avviso(`Registrat${l.length === 1 ? "o" : "i"} ${l.length} incass${l.length === 1 ? "o" : "i"}.`);
+    }
+    let rec = null, foglio = null;
     const mic = h("button", { class: "btn", type: "button", onclick: () => {
       if (!SR) { avviso("Il riconoscimento vocale non è disponibile in questo browser: usa il microfono della tastiera.", true); return; }
-      if (rec) { rec.stop(); return; }
-      rec = new SR(); rec.lang = "it-IT"; rec.interimResults = false; rec.maxAlternatives = 1;
-      rec.onresult = (e) => { testo.value = (testo.value + " " + e.results[0][0].transcript).trim(); interpreta(); };
-      rec.onerror = (e) => { avviso(e.error === "not-allowed" ? "Permesso microfono negato." : "Non ho sentito bene: riprova o scrivi.", true); };
-      rec.onend = () => { rec = null; mic.textContent = "🎤 Detta"; };
-      mic.textContent = "⏹ Sto ascoltando…"; try { rec.start(); } catch (e) { rec = null; mic.textContent = "🎤 Detta"; }
+      if (rec) return;
+      let finale = "";
+      const msg = h("span", {}, "Parla ora…");
+      const stop = h("button", { class: "btn pri", type: "button", onclick: () => { try { rec.stop(); } catch (e) { /* già fermo */ } } }, "Fatto");
+      const pillola = h("div", { class: "ascolto" }, h("span", {}, "🎤"), msg, stop);
+      document.body.append(pillola);
+      foglio.classList.add("giu");                                         // resta solo la pillola: si vede e si scorre la giornata
+      rec = new SR(); rec.lang = "it-IT"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+      rec.onresult = (e) => {
+        let provv = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) finale += " " + t; else provv += t; }
+        msg.textContent = (finale + " " + provv).trim() || "Parla ora…";
+      };
+      rec.onerror = (e) => avviso(e.error === "not-allowed" ? "Permesso microfono negato." : e.error === "no-speech" ? "Non ho sentito nulla: riprova." : "Non ho sentito bene: riprova o scrivi.", true);
+      rec.onend = () => {
+        pillola.remove(); rec = null;
+        if (!document.body.contains(foglio)) return;
+        foglio.classList.remove("giu");
+        if (finale.trim()) { testo.value = (testo.value + " " + finale).trim(); interpreta(); }
+      };
+      try { rec.start(); } catch (e) { pillola.remove(); foglio.classList.remove("giu"); rec = null; }
     } }, "🎤 Detta");
-    apriFoglio("Incasso vocale", h("div", {},
-      h("div", { class: "nota" }, "Premi «Detta» e di' ad esempio: «Lucia ha pagato cinquanta euro in contanti». Il riconoscimento della voce lo fa il servizio vocale del telefono (Google); poi la frase viene interpretata qui."),
+    foglio = apriFoglio("Incasso vocale", h("div", {},
+      h("div", { class: "nota" }, "Premi «Detta» e di' ad esempio: «Lucia ha pagato 50 euro in contanti, Anna 35 euro con la carta». Mentre parli resta solo il microfono, così puoi guardare la giornata. Per ogni cliente di' prima il nome, poi l'importo e il metodo."),
+      h("p", { class: "ruolo" }, "Giornata: " + titolo(V.giorno) + " (si può cambiare con le frecce dell'agenda)"),
       h("label", {}, "Frase"), testo,
       h("div", { class: "azioni" }, mic, h("button", { class: "btn pri", onclick: interpreta }, "Interpreta")),
-      stato, area));
+      riepilogo, stato, elenco, totale));
   }
 
   /* ---------- impostazioni */
@@ -412,7 +550,15 @@
         catch (e) { avviso(e.message, true); } } }, "Prova"),
         h("button", { class: "btn pri", onclick: () => { const c = confG(); if (c.attivo && !c.chiave) { avviso("Inserisci la chiave oppure togli la spunta.", true); return; }
           localStorage.setItem("ge_gemini", JSON.stringify(c)); avviso("Salvato."); } }, "Salva")));
+    const opsImp = lista("operatrici").sort((x, y) => (x.nome || "").localeCompare(y.nome || "", "it"));
+    let opDef = ""; try { opDef = localStorage.getItem("ge_op_def") || ""; } catch (e) { /* niente */ }
+    const selDef = h("select", {}, h("option", { value: "" }, "Nessuna: ricorda l'ultima usata"), opsImp.map((o) => h("option", { value: o.uid }, o.nome)));
+    selDef.value = opsImp.some((o) => o.uid === opDef) ? opDef : "";
+    selDef.addEventListener("change", () => { try { selDef.value ? localStorage.setItem("ge_op_def", selDef.value) : localStorage.removeItem("ge_op_def"); } catch (e) { /* niente */ } avviso(selDef.value ? "Operatrice predefinita salvata." : "Userò l'ultima operatrice scelta."); });
+    const sezioneOp = h("div", {}, h("h3", {}, "Operatrice predefinita"),
+      h("div", { class: "nota" }, "È quella che trovi già scelta quando crei un appuntamento. Nel modulo, e toccando una colonna della linea del tempo, puoi sempre cambiarla."), selDef);
     return [
+      configurato() ? sezioneOp : null,
       h("div", { class: "nota" }, "Il token resta salvato solo su questo telefono. Tieni attivo il blocco schermo e non condividere questa schermata."),
       h("label", {}, "Indirizzo del database Turso"), url,
       h("label", {}, "Token di accesso"), tok,
@@ -440,11 +586,14 @@
     corpo.replaceChildren(...[].concat(c).flat(9).filter(Boolean).map((x) => (x.nodeType ? x : document.createTextNode(String(x)))));
   }
 
+  addEventListener("unhandledrejection", (ev) => avviso("Errore: " + ((ev.reason && ev.reason.message) || ev.reason), true));
+  addEventListener("error", (ev) => avviso("Errore: " + ev.message, true));
+
   /* ---------- avvio */
   async function avvia() {
     S.cfg = Object.assign({ url: "", token: "" }, leggiCfg());
     await C.carica();
-    $("piu").addEventListener("click", () => formAppuntamento(null));
+    $("piu").addEventListener("click", () => apriTimeline({}));
     $("mic").addEventListener("click", incassoVocale);
     disegna();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

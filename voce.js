@@ -62,10 +62,7 @@
     return parseFloat(t);
   }
 
-  function interpretaLocale(testo) {
-    const tk = token(testo);
-    const metodi = new Set(tk.filter((t) => METODI_P[t]).map((t) => METODI_P[t]));
-    const metodo = metodi.size === 1 ? [...metodi][0] : null;
+  function gruppiImporti(tk) {
     let gruppi = [], i = 0;
     while (i < tk.length) {
       const t = tk[i];
@@ -95,6 +92,14 @@
       if (PRIMA_ORA.has(prima) || ["minuti", "minuto", "mezza", "mezzo", "giugno", "dicembre", "gennaio"].includes(dopo)) return;
       cand.push([a, b, v, ["euro", "euri", "eur"].includes(dopo)]);
     });
+    return { gruppi, cand };
+  }
+
+  function interpretaLocale(testo) {
+    const tk = token(testo);
+    const metodi = new Set(tk.filter((t) => METODI_P[t]).map((t) => METODI_P[t]));
+    const metodo = metodi.size === 1 ? [...metodi][0] : null;
+    const { gruppi, cand } = gruppiImporti(tk);
     const conEuro = cand.filter((c) => c[3]);
     const scelti = conEuro.length ? conEuro : (cand.length === 1 ? cand : []);
     if (scelti.length !== 1) return { cent: null, metodo, dubbio: cand.length > 1 };
@@ -177,6 +182,62 @@
     return best ? punti.filter((p) => p[0] === best).map((p) => p[1]) : [];
   }
 
-  const out = { riduciTesto, interpretaLocale, interpretaFrase, chiediGemini, trovaCandidati, euroC, itNum };
+
+  const SEP = /(?<!\d)[,;.\n]|[,;.\n](?!\d)|\b(?:e poi|poi|inoltre|invece)\b/i;
+  const CODA = new Set([...Object.keys(METODI_P), "in", "con", "il", "la", "su", "sulla", "sul", "di", "per", "a", "da"]);
+
+  function fineCentesimi(tk, gruppi, iniziEuro, b) {
+    let e = b + 1;
+    if (e < tk.length && tk[e] === "e") e++;
+    const g = gruppi.find((x) => x[0] === e && !iniziEuro.has(x[0]) && Number.isInteger(x[2]) && x[2] >= 0 && x[2] < 100);
+    return g ? [g[1], g[0]] : [b + 1, null];
+  }
+
+  function spezzaPerImporti(frase) {
+    const tk = token(frase), { gruppi, cand } = gruppiImporti(tk);
+    const iniziEuro = new Set(cand.filter((c) => c[3]).map((c) => c[0]));
+    const cents = new Set(), fini = {};
+    cand.forEach(([a, b, v, euro]) => {
+      if (euro) { const [fine, ic] = fineCentesimi(tk, gruppi, iniziEuro, b); fini[a] = fine; if (ic !== null) cents.add(ic); }
+      else fini[a] = b;
+    });
+    const importi = cand.filter((c) => !cents.has(c[0]));
+    if (importi.length < 2) return [frase];
+    const ends = importi.map((c) => { let e = fini[c[0]]; while (e < tk.length && CODA.has(tk[e])) e++; return e; });
+    const out = []; let inizio = 0;
+    ends.forEach((e, k) => { const fine = k < ends.length - 1 ? e : tk.length; out.push(tk.slice(inizio, fine).join(" ")); inizio = fine; });
+    return out;
+  }
+
+  function dividiFrase(testo) {
+    const pezzi = (testo || "").split(SEP).map((p) => (p || "").trim()).filter(Boolean);
+    let clausole = [], coda = "";
+    pezzi.forEach((p) => {
+      if (gruppiImporti(token(p)).cand.length) { clausole.push((coda + " " + p).trim()); coda = ""; }
+      else coda = (coda + " " + p).trim();
+    });
+    if (coda) { if (clausole.length) clausole[clausole.length - 1] += " " + coda; else clausole = [coda]; }
+    return clausole.flatMap(spezzaPerImporti);
+  }
+
+  /* Elenco di incassi proposti, uno per cliente nominata. */
+  async function interpretaMultipla(testo, conf, candidati, doFetch) {
+    const righe = [], usati = new Set();
+    let cl = dividiFrase(testo);
+    if (!cl.length && (testo || "").trim()) cl = [testo];
+    for (const fr of cl) {
+      const r = await interpretaFrase(fr, conf, doFetch);
+      const migliori = trovaCandidati(fr, candidati || []);
+      r.frase = fr; r.migliori = migliori; r.scelto = migliori.length === 1 ? migliori[0] : null;
+      if (r.scelto) {
+        if (usati.has(r.scelto.uid)) { r.scelto = null; r.avvisi.push("Stessa cliente indicata due volte: scegli."); }
+        else usati.add(r.scelto.uid);
+      }
+      righe.push(r);
+    }
+    return righe;
+  }
+
+  const out = { dividiFrase, interpretaMultipla, riduciTesto, interpretaLocale, interpretaFrase, chiediGemini, trovaCandidati, euroC, itNum };
   if (typeof module !== "undefined" && module.exports) module.exports = out; else root.GEVoce = out;
 })(typeof self !== "undefined" ? self : globalThis);

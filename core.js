@@ -260,6 +260,14 @@
         .sort((x, y) => y.inizio.slice(0, 10).localeCompare(x.inizio.slice(0, 10)) || x.inizio.localeCompare(y.inizio))
         .map((a) => Object.assign({ giorniFa: Math.round((new Date(fine) - new Date(a.inizio.slice(0, 10))) / 86400000), cliente: nomeCliente(a) }, a));
     }
+    /* Da incassare nella giornata scelta (qualunque giorno), poi quelli di oggi e dei 7 giorni precedenti. */
+    function candidatiIncasso(giorno) {
+      const g = fmtData(giorno), oggi = new Date();
+      const giorniFa = (iso) => Math.round((new Date(fmtData(oggi)) - new Date(iso.slice(0, 10))) / 86400000);
+      const del = Object.values(S.dati.appuntamenti).filter((a) => a.stato !== "annullato" && (a.inizio || "").slice(0, 10) === g && statoIncasso(a).da)
+        .sort((x, y) => x.inizio.localeCompare(y.inizio)).map((a) => Object.assign({ giorniFa: giorniFa(a.inizio), cliente: nomeCliente(a) }, a));
+      return del.concat(daIncassare(7, oggi).filter((a) => !del.some((x) => x.uid === a.uid)));
+    }
     async function registraPagamento(a, cent, metodo, quando) {
       quando = quando || new Date();
       const t = S.dati.trattamenti[a.trattamento_id];
@@ -270,7 +278,7 @@
         numero: null, note: "", annullato: 0, annullato_il: null });
     }
 
-    return { S, prezzoCent, pagatoCent, statoIncasso, daIncassare, registraPagamento, carica, salva, dimentica, sincronizza, salvaRiga, nuovoUid, daInviare, conflitti, nomeCliente,
+    return { S, prezzoCent, pagatoCent, statoIncasso, daIncassare, candidatiIncasso, registraPagamento, carica, salva, dimentica, sincronizza, salvaRiga, nuovoUid, daInviare, conflitti, nomeCliente,
              chiaveCliente, fmtData, fmtInizio, leggiInizio };
   }
 
