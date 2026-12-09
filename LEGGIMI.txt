@@ -1,0 +1,10 @@
+AGENDA DEL CENTRO ESTETICO - app per telefono (PWA)
+
+File da pubblicare (tutti nella stessa cartella):
+  index.html  style.css  core.js  voce.js  app.js  sw.js  manifest.json
+  icon-192.png  icon-512.png  icon-maskable-512.png
+
+NON serve pubblicare: cli_test.js (serve solo per le prove).
+
+Il token di Turso NON e' in nessuno di questi file: lo si scrive una volta sola
+sul telefono, nella schermata Impostazioni dell'app.
