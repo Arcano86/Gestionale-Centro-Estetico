@@ -78,18 +78,21 @@
       if (r.azzerato) avviso("I dati online sono stati sostituiti dal PC: ricaricati." + (r.persi ? ` ${r.persi} modifiche del telefono non ancora inviate sono andate perse.` : ""), true);
       else if (manuale) avviso(`Sincronizzato: ${r.ricevute} ricevute, ${r.inviate} inviate.`);
     } catch (e) {
-      V.errore = e instanceof TursoErr ? e.message : "Errore imprevisto: " + e.message;
+      V.errore = navigator.onLine === false ? "Sei offline." : e instanceof TursoErr ? e.message : "Errore imprevisto: " + e.message;
       if (manuale) avviso(V.errore, true);
     }
     V.sync = ""; disegna();
   }
-  const sincroDopo = () => { clearTimeout(tDeb); tDeb = setTimeout(() => sincro(false), 1500); };
+  const sincroDopo = () => {
+    clearTimeout(tDeb); tDeb = setTimeout(() => sincro(false), 1500);
+    if (navigator.onLine === false) avviso("Sei offline: salvato su questo telefono, verrà inviato appena c'è connessione.");
+  };
 
   /* ---------- cornice: testa, barra, pulsante + */
   function intestazione() {
     const n = C.daInviare();
     const ultimo = S.ultimoSync ? new Date(S.ultimoSync) : null;
-    let st = V.sync ? "Sincronizzo…" : V.errore ? "⚠ non sincronizzato" : ultimo ? `✓ ${hhmm(ultimo)}` : "";
+    let st = V.sync ? "Sincronizzo…" : navigator.onLine === false ? "📴 offline" : V.errore ? "⚠ non sincronizzato" : ultimo ? `✓ ${hhmm(ultimo)}` : "";
     if (n) st += (st ? " · " : "") + `${n} da inviare`;
     $("testa").replaceChildren(
       h("h1", {}, { agenda: "Agenda", clienti: "Clienti", altro: "Impostazioni" }[V.vista]),
@@ -524,6 +527,30 @@
       riepilogo, stato, elenco, totale));
   }
 
+  /* ---------- modifiche rimaste solo sul telefono (offline o server non raggiungibile) */
+  function bannerOffline() {
+    const n = C.daInviare();
+    if (!configurato() || !n || !(navigator.onLine === false || V.errore)) return null;
+    return h("div", { class: "avv" }, `${navigator.onLine === false ? "Sei offline" : "Turso non raggiungibile"}: ${n} ${n === 1 ? "modifica è" : "modifiche sono"} solo su questo telefono. Riapri l'app appena hai connessione: le invia da sola. Nel frattempo non cancellare i dati dell'app.`);
+  }
+
+  /* ---------- promemoria backup dal PC (non bloccante: una barra in cima all'agenda) */
+  const giorniBackup = () => { try { const v = localStorage.getItem("ge_bk_giorni"); return v === null ? 7 : parseInt(v, 10) || 0; } catch (e) { return 7; } };
+  function bannerBackup() {
+    const g = giorniBackup();
+    if (!configurato() || g <= 0) return null;
+    let rif = C.S.backupPc, sn = 0;
+    try {
+      if (!rif) { rif = parseInt(localStorage.getItem("ge_bk_visto") || "0", 10); if (!rif) { rif = Date.now(); localStorage.setItem("ge_bk_visto", String(rif)); } }
+      sn = parseInt(localStorage.getItem("ge_bk_snooze") || "0", 10);
+    } catch (e) { return null; }
+    const gg = Math.floor((Date.now() - rif) / 864e5);
+    if (gg < g || Date.now() < sn) return null;
+    const testo = C.S.backupPc ? `Da ${gg} giorni il PC non fa un backup.` : `Il PC non ha ancora segnalato un backup (da ${gg} giorni).`;
+    return h("div", { class: "nota bk" }, h("span", {}, `${testo} Accendi il PC e apri il programma: salva una copia dei dati.`),
+      h("button", { class: "btn", onclick: () => { try { localStorage.setItem("ge_bk_snooze", String(Date.now() + 864e5)); } catch (e) { /* niente */ } disegna(); } }, "Domani"));
+  }
+
   /* ---------- impostazioni */
   function vistaImpostazioni() {
     const url = h("input", { placeholder: "libsql://nome-database.turso.io", value: S.cfg.url || "", autocapitalize: "off", autocomplete: "off", spellcheck: "false" });
@@ -557,8 +584,16 @@
     selDef.addEventListener("change", () => { try { selDef.value ? localStorage.setItem("ge_op_def", selDef.value) : localStorage.removeItem("ge_op_def"); } catch (e) { /* niente */ } avviso(selDef.value ? "Operatrice predefinita salvata." : "Userò l'ultima operatrice scelta."); });
     const sezioneOp = h("div", {}, h("h3", {}, "Operatrice predefinita"),
       h("div", { class: "nota" }, "È quella che trovi già scelta quando crei un appuntamento. Nel modulo, e toccando una colonna della linea del tempo, puoi sempre cambiarla."), selDef);
+    const selBk = h("select", {}, [["3", "dopo 3 giorni"], ["7", "dopo 7 giorni"], ["14", "dopo 14 giorni"], ["30", "dopo 30 giorni"], ["0", "mai"]].map(([v, t]) => h("option", { value: v }, t)));
+    selBk.value = String(giorniBackup()); if (!selBk.value) selBk.value = "7";
+    selBk.addEventListener("change", () => { try { localStorage.setItem("ge_bk_giorni", selBk.value); localStorage.removeItem("ge_bk_snooze"); } catch (e) { /* niente */ } avviso("Salvato."); disegna(); });
+    const ultBk = C.S.backupPc ? new Date(C.S.backupPc).toLocaleString("it-IT") : "non ancora segnalato";
+    const sezioneBk = h("div", {}, h("h3", {}, "Promemoria backup dal PC"),
+      h("div", { class: "nota" }, "Questo telefono non fa backup: la copia di sicurezza la fa il PC. Se il PC resta spento troppo a lungo, in cima all'agenda compare un promemoria (si può rimandare a domani)."),
+      h("p", { class: "ruolo" }, `Ultimo backup dal PC: ${ultBk}`), h("label", {}, "Avvisami"), selBk);
     return [
       configurato() ? sezioneOp : null,
+      configurato() ? sezioneBk : null,
       h("div", { class: "nota" }, "Il token resta salvato solo su questo telefono. Tieni attivo il blocco schermo e non condividere questa schermata."),
       h("label", {}, "Indirizzo del database Turso"), url,
       h("label", {}, "Token di accesso"), tok,
@@ -580,7 +615,7 @@
   function disegna() {
     if (!configurato()) V.vista = "altro";
     intestazione(); barra();
-    const c = V.vista === "agenda" ? vistaAgenda() : V.vista === "clienti" ? vistaClienti() : vistaImpostazioni();
+    const c = V.vista === "agenda" ? [bannerOffline(), bannerBackup(), vistaAgenda()] : V.vista === "clienti" ? vistaClienti() : vistaImpostazioni();
     const corpo = $("corpo");
     if (V.vista === "clienti" && document.activeElement && document.activeElement.type === "search") return;
     corpo.replaceChildren(...[].concat(c).flat(9).filter(Boolean).map((x) => (x.nodeType ? x : document.createTextNode(String(x)))));
@@ -600,6 +635,7 @@
     sincro(false);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sincro(false); });
     addEventListener("online", () => sincro(false));
+    addEventListener("offline", () => disegna());
     setInterval(() => { if (document.visibilityState === "visible") sincro(false); }, 5 * 60 * 1000);
   }
   avvia();

@@ -56,18 +56,18 @@
   function creaCore(opz) {
     const doFetch = opz.fetch;
     const memoria = opz.store;           // { get(chiave) -> Promise, set(chiave, valore) -> Promise }
-    const S = { cfg: { url: "", token: "" }, epoca: null, ultimo: 0, dati: vuoti(), ultimoSync: null };
+    const S = { cfg: { url: "", token: "" }, epoca: null, ultimo: 0, dati: vuoti(), ultimoSync: null, backupPc: null };
     let occupato = null;
 
     async function carica() {
       const s = await memoria.get("stato");
       if (s) {
-        S.epoca = s.epoca; S.ultimo = s.ultimo; S.dati = Object.assign(vuoti(), s.dati); S.ultimoSync = s.ultimoSync;
+        S.epoca = s.epoca; S.ultimo = s.ultimo; S.dati = Object.assign(vuoti(), s.dati); S.ultimoSync = s.ultimoSync; S.backupPc = s.backupPc || null;
         if (s.schema !== SCHEMA) S.ultimo = 0;          // versione dell'app con nuove tabelle: riscarica tutto una volta
       }
     }
-    const salva = () => memoria.set("stato", { schema: SCHEMA, epoca: S.epoca, ultimo: S.ultimo, dati: S.dati, ultimoSync: S.ultimoSync });
-    async function dimentica() { S.epoca = null; S.ultimo = 0; S.dati = vuoti(); S.ultimoSync = null; await memoria.set("stato", null); }
+    const salva = () => memoria.set("stato", { schema: SCHEMA, epoca: S.epoca, ultimo: S.ultimo, dati: S.dati, ultimoSync: S.ultimoSync, backupPc: S.backupPc });
+    async function dimentica() { S.epoca = null; S.ultimo = 0; S.dati = vuoti(); S.ultimoSync = null; S.backupPc = null; await memoria.set("stato", null); }
 
     async function pipeline(richieste) {
       const base = urlBase(S.cfg.url), token = (S.cfg.token || "").trim();
@@ -160,6 +160,7 @@
       occupato = (async () => {
         const [meta] = await esegui([["SELECT chiave, valore FROM s_meta"]]);
         const m = Object.fromEntries(meta.map((r) => [r.chiave, r.valore]));
+        if (m.backup_pc && /^\d+$/.test(m.backup_pc)) S.backupPc = parseInt(m.backup_pc, 10);   // quando il PC ha fatto l'ultimo backup
         if (m.epoca === "in_corso") throw new TursoErr("Su Turso è in corso una sostituzione dei dati dal PC: riprova tra poco.");
         let persi = 0, azzerato = false;
         if (S.epoca === null) { S.epoca = m.epoca; S.ultimo = 0; }

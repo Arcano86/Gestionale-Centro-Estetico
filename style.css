@@ -80,3 +80,8 @@ input[type=checkbox]{width:28px;min-height:28px;vertical-align:middle}
 .tl-col{position:relative;flex:1;min-width:110px;border-left:1px solid var(--ln);background-image:linear-gradient(var(--ln) 1px,transparent 1px);background-size:100% 24px;background-color:#fff}
 .tl-blk{position:absolute;left:2px;right:2px;overflow:hidden;text-align:left;font:inherit;font-size:12px;line-height:1.2;color:var(--tx);background:var(--acc2);border:0;border-left:4px solid var(--acc);border-radius:6px;padding:2px 4px}
 .tl-adesso{position:absolute;left:0;right:0;height:2px;background:var(--ko);pointer-events:none}
+
+.bk{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.bk .btn{flex:none;padding:6px 12px}
+.bk{margin:0 0 10px}
+#corpo .avv{margin:0 0 10px;font-size:14px}
