@@ -199,13 +199,16 @@
   function apriTimeline(pre) {
     pre = pre || {};
     let g = midnight(V.giorno);
-    const PX = 48;                                        // pixel per ora
+    const PX = 80;                                        // pixel per ora (più alto = più spazio tra gli orari)
     const cont = h("div", {});
     const foglio = apriFoglio("Scegli giorno e ora", cont);
     const vaiForm = (extra) => { chiudiFoglio(); setTimeout(() => formAppuntamento(null, Object.assign({}, pre, { data: C.fmtData(g) }, extra)), 80); };
     function disegnaTl() {
-      const ops = lista("operatrici").sort((x, y) => (x.nome || "").localeCompare(y.nome || "", "it"));
-      const apps = appDelGiorno(g);
+      let ops = lista("operatrici").sort((x, y) => (x.nome || "").localeCompare(y.nome || "", "it"));
+      let fissa = null;                                   // operatrice predefinita: se c'è, è l'unica colonna
+      try { fissa = ops.find((o) => o.uid === localStorage.getItem("ge_op_def")) || null; } catch (e) { /* niente */ }
+      if (fissa) ops = [fissa];
+      const apps = appDelGiorno(g).filter((a) => !fissa || a.operatrice_id === fissa.uid || !S.dati.operatrici[a.operatrice_id]);
       let ini = 8 * 60, fin = 20 * 60;
       apps.forEach((a) => { const i = C.leggiInizio(a.inizio); if (!i) return; const m = i.getHours() * 60 + i.getMinutes();
         ini = Math.min(ini, Math.floor(m / 60) * 60); fin = Math.max(fin, Math.ceil((m + (a.durata || 0)) / 60) * 60); });
@@ -214,8 +217,11 @@
       const colonne = ops.length ? ops : [{ uid: "", nome: "" }];
       const inp = h("input", { type: "date", value: C.fmtData(g), onchange: (ev) => { if (ev.target.value) { const [y, m, d] = ev.target.value.split("-").map(Number); g = new Date(y, m - 1, d); disegnaTl(); } } });
       const testa = h("div", { class: "tl-testa" }, h("div", { class: "tl-ore-v" }), colonne.map((o) => h("div", { class: "tl-nome" }, o.nome)));
-      const ore = h("div", { class: "tl-ore" });
+      const ore = h("div", { class: "tl-ore", "aria-label": "Orari: tocca per aggiungere un appuntamento" });
       ore.style.height = alt + "px";
+      const minutoDa = (el, ev) => ini + Math.floor((((ev.clientY - el.getBoundingClientRect().top) * 60) / PX) / 15) * 15;
+      const oraDa = (min) => pad(Math.floor(min / 60)) + ":" + pad(min % 60);
+      ore.addEventListener("click", (ev) => vaiForm({ ora: oraDa(minutoDa(ore, ev)), op: ops.length === 1 ? ops[0].uid : undefined }));
       for (let m = ini; m < fin; m += 60) { const e = h("div", { class: "tl-ora" }, pad(m / 60) + ":00"); e.style.top = ((m - ini) * PX) / 60 + "px"; ore.append(e); }
       const cols = h("div", { class: "tl-cols" });
       let rif = null;
@@ -223,17 +229,31 @@
       colonne.forEach((o, idx) => {
         const col = h("div", { class: "tl-col", "aria-label": "Colonna " + (o.nome || "agenda") });
         col.style.height = alt + "px";
+        col.style.backgroundSize = "100% " + PX / 2 + "px";
         col.addEventListener("click", (ev) => {
-          if (ev.target !== col) return;
-          const min = ini + Math.floor(((ev.offsetY * 60) / PX) / 15) * 15;
-          vaiForm({ ora: pad(Math.floor(min / 60)) + ":" + pad(min % 60), op: o.uid || undefined });
+          if (ev.target !== col) return;                  // un appuntamento esistente si apre solo toccando proprio lui
+          vaiForm({ ora: oraDa(minutoDa(col, ev)), op: o.uid || undefined });
         });
-        apps.filter((a) => (S.dati.operatrici[a.operatrice_id] ? a.operatrice_id === o.uid : idx === 0)).forEach((a) => {
-          const i = C.leggiInizio(a.inizio); if (!i) return;
-          const m = i.getHours() * 60 + i.getMinutes();
+        // appuntamenti che si sovrappongono: affiancati; a destra resta una striscia libera per aggiungerne un altro
+        const mie = apps.filter((a) => (S.dati.operatrici[a.operatrice_id] ? a.operatrice_id === o.uid : idx === 0))
+          .map((a) => { const i = C.leggiInizio(a.inizio); if (!i) return null; const m = i.getHours() * 60 + i.getMinutes(); return { a, i, m, f: m + Math.max(a.durata || 30, 20) }; })
+          .filter(Boolean).sort((x, y) => x.m - y.m || x.f - y.f);
+        const corsie = []; let gruppoFine = -1, gruppo = [];
+        const chiudiGruppo = () => { const n = Math.max(1, ...gruppo.map((e) => e.c + 1)); gruppo.forEach((e) => { e.n = n; }); gruppo = []; corsie.length = 0; };
+        mie.forEach((e) => {
+          if (gruppo.length && e.m >= gruppoFine) chiudiGruppo();
+          let c = 0; while (corsie[c] !== undefined && corsie[c] > e.m) c++;
+          corsie[c] = e.f; e.c = c; gruppo.push(e); gruppoFine = Math.max(gruppo.length > 1 ? gruppoFine : -1, e.f);
+        });
+        chiudiGruppo();
+        const striscia = colonne.length === 1 ? 52 : 0;
+        mie.forEach(({ a, i, m, c, n }) => {
           const b = h("button", { class: "tl-blk", onclick: (ev) => { ev.stopPropagation(); chiudiFoglio(); setTimeout(() => formAppuntamento(a), 80); } },
             h("b", {}, hhmm(i)), " " + C.nomeCliente(a));
-          b.style.top = ((m - ini) * PX) / 60 + "px"; b.style.height = Math.max(((a.durata || 30) * PX) / 60, 22) + "px";
+          b.style.top = ((m - ini) * PX) / 60 + "px"; b.style.height = Math.max(((a.durata || 30) * PX) / 60, 24) + "px";
+          b.style.left = `calc((100% - ${striscia + 4}px) * ${c / n} + 2px)`;
+          b.style.width = `calc((100% - ${striscia + 4}px) / ${n} - 2px)`;
+          b.style.right = "auto";
           b.style.borderLeftColor = coloreOp(a.operatrice_id);
           col.append(b);
           if (!rif) { rif = b; }
@@ -246,7 +266,8 @@
           h("button", { onclick: () => { g = addDays(g, 1); disegnaTl(); } }, "›"), h("button", { onclick: () => { g = midnight(new Date()); disegnaTl(); } }, "Oggi")),
         h("div", { class: "giorno" }, h("div", { class: "tit" }, titolo(g))),
         h("button", { class: "btn pri larga", onclick: () => vaiForm({}) }, "Continua senza scegliere l'orario"),
-        h("p", { class: "ruolo" }, "Oppure tocca uno spazio libero: il modulo si apre già con giorno, ora e operatrice."),
+        h("p", { class: "ruolo" }, (fissa ? `Operatrice: ${fissa.nome} (si cambia in Impostazioni). ` : "")
+          + "Tocca uno spazio libero, oppure l'ora a sinistra o la striscia libera a destra: il modulo si apre già con giorno e ora, anche accanto a un appuntamento già presente."),
         h("div", { class: "tl-scroll" }, testa, h("div", { class: "tl-corpo" }, ore, cols)));
       if (rif) setTimeout(() => { try { rif.scrollIntoView({ block: "center" }); } catch (e) { /* niente */ } }, 30);
     }
