@@ -25,7 +25,8 @@ nav button.on{color:var(--acc);font-weight:600}
 .card .ora small{display:block;font-weight:400;color:var(--sub)}
 .card .nm{font-weight:600}
 .card .dt{color:var(--sub);font-size:14px}
-.card.eseguito{opacity:.7}
+.card .dt .tt{font-weight:700;color:var(--tx)}
+.card .dt .esg{color:var(--ok);font-weight:700}
 .card.annullato{opacity:.5;text-decoration:line-through}
 .all{display:inline-block;background:#fdeaea;color:var(--ko);border-radius:6px;padding:0 6px;font-size:13px;font-weight:600;margin-left:4px;text-decoration:none}
 .vuoto{color:var(--sub);text-align:center;padding:30px 0}

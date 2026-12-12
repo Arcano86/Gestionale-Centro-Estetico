@@ -118,6 +118,12 @@
     if (st.da) return h("div", { class: "inc" }, "€ da incassare" + (st.residuo ? " " + GEVoce.euroC(st.residuo) : ""));
     return h("div", { class: "pag" }, "✓ pagato " + GEVoce.euroC(st.pagato));
   }
+  /* il nome dell'operatrice si vede solo se non è quella predefinita (o se ce n'è più d'una e non è stata scelta) */
+  function mostraOperatrice(a) {
+    let def = ""; try { def = localStorage.getItem("ge_op_def") || ""; } catch (e) { /* niente */ }
+    if (def && S.dati.operatrici[def]) return a.operatrice_id !== def;
+    return Object.keys(S.dati.operatrici).length > 1;
+  }
   function cardApp(a, conGiorno) {
     const i = C.leggiInizio(a.inizio), f = i ? new Date(i.getTime() + (a.durata || 0) * 60000) : null;
     const cli = S.dati.clienti[a.cliente_id], tr = S.dati.trattamenti[a.trattamento_id], op = S.dati.operatrici[a.operatrice_id];
@@ -125,7 +131,9 @@
       h("div", { class: "ora" }, i ? hhmm(i) : "?", h("small", {}, f ? hhmm(f) : "")),
       h("div", {}, h("div", { class: "nm" }, (a.serie_id ? "↻ " : "") + C.nomeCliente(a),
         cli && cli.allergie ? h("span", { class: "all" }, "⚠ allergie") : null),
-      h("div", { class: "dt" }, [tr ? tr.nome : a.trattamento_libero, op ? op.nome : "", a.stato === "eseguito" ? "✓ eseguito" : ""].filter(Boolean).join(" · ")),
+      h("div", { class: "dt" }, h("span", { class: "tt" }, tr ? tr.nome : a.trattamento_libero || ""),
+        op && mostraOperatrice(a) ? h("span", {}, " · " + op.nome) : null,
+        a.stato === "eseguito" ? h("span", { class: "esg" }, " ✓ eseguito") : null),
       badgeIncasso(a)));
     e.style.borderLeftColor = coloreOp(a.operatrice_id);
     return e;

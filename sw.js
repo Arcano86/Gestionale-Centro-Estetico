@@ -1,6 +1,6 @@
 // Mette in memoria i file dell'app, così si apre anche senza rete. I dati di Turso NON passano di qui.
 // Si memorizzano SOLO risposte riuscite: una pagina di errore (404, 5xx) non deve mai finire al posto di un file.
-const VERSIONE = "agenda-v8";
+const VERSIONE = "agenda-v9";
 const FILE = ["./", "index.html", "style.css", "core.js", "voce.js", "app.js", "ripara.js", "manifest.json", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSIONE).then((c) => Promise.all(FILE.map((f) =>
