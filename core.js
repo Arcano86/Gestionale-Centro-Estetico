@@ -2,14 +2,14 @@
 /* Logica di sincronizzazione con Turso (stesso protocollo del gestionale per PC).
    Nessun accesso alla pagina: si può provare anche da terminale con Node. */
 (function (root) {
-  const SCHEMA = "2";
+  const SCHEMA = "3";
   const TAB = ["operatrici", "clienti", "trattamenti", "appuntamenti", "pagamenti"];
   const COLS = {
     operatrici: ["nome"],
     clienti: ["nome", "cognome", "telefono", "email", "nascita", "indirizzo", "provenienza", "allergie"],
     trattamenti: ["nome", "durata", "prezzo", "prodotti", "attivo"],
     appuntamenti: ["cliente_id", "trattamento_id", "operatrice_id", "inizio", "durata", "stato",
-                   "cliente_libero", "trattamento_libero", "prezzo", "serie_id"],
+                   "cliente_libero", "trattamento_libero", "prezzo", "serie_id", "personale"],
     pagamenti: ["appuntamento_id", "cliente_id", "cliente", "trattamento", "importo_cent", "metodo", "data", "anno",
                 "numero", "note", "annullato", "annullato_il"],
   };
@@ -57,7 +57,7 @@
     const doFetch = opz.fetch;
     const memoria = opz.store;           // { get(chiave) -> Promise, set(chiave, valore) -> Promise }
     const S = { cfg: { url: "", token: "" }, epoca: null, ultimo: 0, dati: vuoti(), ultimoSync: null, backupPc: null };
-    let occupato = null;
+    let occupato = null, colPers = false;
 
     async function carica() {
       const s = await memoria.get("stato");
@@ -161,6 +161,10 @@
         const [meta] = await esegui([["SELECT chiave, valore FROM s_meta"]]);
         const m = Object.fromEntries(meta.map((r) => [r.chiave, r.valore]));
         if (m.backup_pc && /^\d+$/.test(m.backup_pc)) S.backupPc = parseInt(m.backup_pc, 10);   // quando il PC ha fatto l'ultimo backup
+        if (!colPers) {                                  // la colonna «non lavorativo» deve esistere anche online (se manca la crea)
+          try { await esegui([["ALTER TABLE s_appuntamenti ADD COLUMN personale INTEGER"]]); } catch (e) { /* esiste già */ }
+          colPers = true;
+        }
         if (m.epoca === "in_corso") throw new TursoErr("Su Turso è in corso una sostituzione dei dati dal PC: riprova tra poco.");
         let persi = 0, azzerato = false;
         if (S.epoca === null) { S.epoca = m.epoca; S.ultimo = 0; }

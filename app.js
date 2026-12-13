@@ -54,6 +54,7 @@
   const lista = (t) => Object.values(S.dati[t]);
   const nomeC = (c) => `${c.cognome || ""} ${c.nome || ""}`.trim() || "(senza nome)";
   const COLORI = ["#b5547a", "#3b82a0", "#6a9a3c", "#d98a1e", "#7b5cb8", "#2e8b7a"];
+  const VIOLA = "#8e24aa";                      // appuntamenti non lavorativi
   function coloreOp(uid) {
     const ids = lista("operatrici").map((o) => o.uid).sort();
     return COLORI[Math.max(0, ids.indexOf(uid)) % COLORI.length];
@@ -135,7 +136,8 @@
         op && mostraOperatrice(a) ? h("span", {}, " · " + op.nome) : null,
         a.stato === "eseguito" ? h("span", { class: "esg" }, " ✓ eseguito") : null),
       badgeIncasso(a)));
-    e.style.borderLeftColor = coloreOp(a.operatrice_id);
+    e.style.borderLeftColor = a.personale ? VIOLA : coloreOp(a.operatrice_id);
+    if (a.personale) { const t = e.querySelector(".tt"); if (t) t.style.color = VIOLA; }
     return e;
   }
   /* mini calendario del mese: un tocco su un giorno porta alla vista Giorno */
@@ -254,7 +256,8 @@
           b.style.left = `calc((100% - ${striscia + 4}px) * ${c / n} + 2px)`;
           b.style.width = `calc((100% - ${striscia + 4}px) / ${n} - 2px)`;
           b.style.right = "auto";
-          b.style.borderLeftColor = coloreOp(a.operatrice_id);
+          b.style.borderLeftColor = a.personale ? VIOLA : coloreOp(a.operatrice_id);
+          if (a.personale) b.style.background = "#f1e1f8";
           col.append(b);
           if (!rif) { rif = b; }
         });
@@ -355,6 +358,8 @@
     const ora = h("input", { type: "time", step: "300", value: inizio0 ? hhmm(inizio0) : pre.ora || "09:00" });
     const dur = h("input", { type: "number", inputmode: "numeric", min: "5", max: "600", step: "5", value: a ? a.durata || "" : "" });
     const prz = h("input", { inputmode: "decimal", placeholder: "come da listino", value: a && a.prezzo != null ? String(a.prezzo).replace(".", ",") : "" });
+    const pers = h("input", { type: "checkbox" });
+    pers.checked = !!(a && a.personale);
     if (a) { selOp.value = a.operatrice_id || ""; selTr.value = a.trattamento_id || (a.trattamento_libero ? "__altro" : ""); }
     else { try { selOp.value = localStorage.getItem("ge_op_def") || localStorage.getItem("ge_ultima_op") || ""; } catch (e) { /* niente */ } if (!selOp.value) { try { selOp.value = localStorage.getItem("ge_ultima_op") || ""; } catch (e) { /* niente */ } } if (ops.length === 1) selOp.value = ops[0].uid; if (pre.op) selOp.value = pre.op; }
     const mostraAll = () => alle.replaceChildren(...[banner(S.dati.clienti[cid])].filter(Boolean));
@@ -387,7 +392,7 @@
       if (msg.length && !confirm(msg.join("\n") + "\n\nSalvare comunque?")) return;
       const r = a ? Object.assign({}, a) : { uid: C.nuovoUid(), stato: "attivo", serie_id: null };
       Object.assign(r, { cliente_id: cid, cliente_libero: libero, operatrice_id: selOp.value, inizio: C.fmtInizio(inizio), durata: d, prezzo,
-        trattamento_id: selTr.value === "__altro" ? null : selTr.value, trattamento_libero: selTr.value === "__altro" ? trLib.value.trim() : null });
+        trattamento_id: selTr.value === "__altro" ? null : selTr.value, trattamento_libero: selTr.value === "__altro" ? trLib.value.trim() : null, personale: pers.checked ? 1 : 0 });
       await C.salvaRiga("appuntamenti", r);
       try { localStorage.setItem("ge_ultima_op", selOp.value); } catch (e) { /* niente */ }
       V.giorno = midnight(inizio);
@@ -400,7 +405,7 @@
     };
     apriFoglio(nuovo ? "Nuovo appuntamento" : "Appuntamento", h("div", {},
       a && a.serie_id ? h("div", { class: "nota" }, "↻ Fa parte di una serie ripetuta. Le modifiche dal telefono valgono solo per questo appuntamento (per cambiare tutta la serie usa il gestionale sul PC).") : null,
-      h("label", {}, "Cliente"), cli, sugg, alle,
+      h("div", { class: "riga-pers" }, h("label", {}, "Cliente"), h("label", { class: "pers" }, h("span", {}, "Non lavorativo "), pers)), cli, sugg, alle,
       h("label", {}, "Trattamento"), selTr, trLib,
       h("label", {}, "Operatrice"), selOp,
       h("div", { class: "riga2" }, h("div", {}, h("label", {}, "Data"), data), h("div", {}, h("label", {}, "Ora"), ora)),
