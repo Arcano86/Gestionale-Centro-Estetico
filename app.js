@@ -125,6 +125,11 @@
     if (def && S.dati.operatrici[def]) return a.operatrice_id !== def;
     return Object.keys(S.dati.operatrici).length > 1;
   }
+  /* eseguito: già segnato dal PC oppure fascia oraria finita (il PC lo registra da solo quando è acceso) */
+  function finito(a, fine) {
+    if (a.stato === "eseguito") return true;
+    return (a.stato === "attivo" || !a.stato) && !!fine && fine.getTime() <= Date.now();
+  }
   function cardApp(a, conGiorno) {
     const i = C.leggiInizio(a.inizio), f = i ? new Date(i.getTime() + (a.durata || 0) * 60000) : null;
     const cli = S.dati.clienti[a.cliente_id], tr = S.dati.trattamenti[a.trattamento_id], op = S.dati.operatrici[a.operatrice_id];
@@ -134,7 +139,7 @@
         cli && cli.allergie ? h("span", { class: "all" }, "⚠ allergie") : null),
       h("div", { class: "dt" }, h("span", { class: "tt" }, tr ? tr.nome : a.trattamento_libero || ""),
         op && mostraOperatrice(a) ? h("span", {}, " · " + op.nome) : null,
-        a.stato === "eseguito" ? h("span", { class: "esg" }, " ✓ eseguito") : null),
+        finito(a, f) ? h("span", { class: "esg" }, " ✓ eseguito") : null),
       badgeIncasso(a)));
     e.style.borderLeftColor = a.personale ? VIOLA : coloreOp(a.operatrice_id);
     if (a.personale) { const t = e.querySelector(".tt"); if (t) t.style.color = VIOLA; }
