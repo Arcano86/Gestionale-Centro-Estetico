@@ -2,14 +2,14 @@
 /* Logica di sincronizzazione con Turso (stesso protocollo del gestionale per PC).
    Nessun accesso alla pagina: si può provare anche da terminale con Node. */
 (function (root) {
-  const SCHEMA = "3";
+  const SCHEMA = "4";
   const TAB = ["operatrici", "clienti", "trattamenti", "appuntamenti", "pagamenti"];
   const COLS = {
     operatrici: ["nome"],
     clienti: ["nome", "cognome", "telefono", "email", "nascita", "indirizzo", "provenienza", "allergie"],
     trattamenti: ["nome", "durata", "prezzo", "prodotti", "attivo"],
     appuntamenti: ["cliente_id", "trattamento_id", "operatrice_id", "inizio", "durata", "stato",
-                   "cliente_libero", "trattamento_libero", "prezzo", "serie_id", "personale"],
+                   "cliente_libero", "trattamento_libero", "prezzo", "serie_id", "personale", "saltato"],
     pagamenti: ["appuntamento_id", "cliente_id", "cliente", "trattamento", "importo_cent", "metodo", "data", "anno",
                 "numero", "note", "annullato", "annullato_il"],
   };
@@ -162,7 +162,9 @@
         const m = Object.fromEntries(meta.map((r) => [r.chiave, r.valore]));
         if (m.backup_pc && /^\d+$/.test(m.backup_pc)) S.backupPc = parseInt(m.backup_pc, 10);   // quando il PC ha fatto l'ultimo backup
         if (!colPers) {                                  // la colonna «non lavorativo» deve esistere anche online (se manca la crea)
-          try { await esegui([["ALTER TABLE s_appuntamenti ADD COLUMN personale INTEGER"]]); } catch (e) { /* esiste già */ }
+          for (const col of ["personale", "saltato"]) {
+            try { await esegui([["ALTER TABLE s_appuntamenti ADD COLUMN " + col + " INTEGER"]]); } catch (e) { /* esiste già */ }
+          }
           colPers = true;
         }
         if (m.epoca === "in_corso") throw new TursoErr("Su Turso è in corso una sostituzione dei dati dal PC: riprova tra poco.");
@@ -260,7 +262,7 @@
     function daIncassare(giorni, oggi) {
       oggi = oggi || new Date();
       const fine = fmtData(oggi), inizio = fmtData(new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() - giorni));
-      return Object.values(S.dati.appuntamenti).filter((a) => a.stato !== "annullato" && (a.inizio || "").slice(0, 10) >= inizio
+      return Object.values(S.dati.appuntamenti).filter((a) => a.stato !== "annullato" && Number(a.saltato) !== 1 && Number(a.personale) !== 1 && (a.inizio || "").slice(0, 10) >= inizio
         && (a.inizio || "").slice(0, 10) <= fine && statoIncasso(a).da)
         .sort((x, y) => y.inizio.slice(0, 10).localeCompare(x.inizio.slice(0, 10)) || x.inizio.localeCompare(y.inizio))
         .map((a) => Object.assign({ giorniFa: Math.round((new Date(fine) - new Date(a.inizio.slice(0, 10))) / 86400000), cliente: nomeCliente(a) }, a));
@@ -269,7 +271,7 @@
     function candidatiIncasso(giorno) {
       const g = fmtData(giorno), oggi = new Date();
       const giorniFa = (iso) => Math.round((new Date(fmtData(oggi)) - new Date(iso.slice(0, 10))) / 86400000);
-      const del = Object.values(S.dati.appuntamenti).filter((a) => a.stato !== "annullato" && (a.inizio || "").slice(0, 10) === g && statoIncasso(a).da)
+      const del = Object.values(S.dati.appuntamenti).filter((a) => a.stato !== "annullato" && Number(a.saltato) !== 1 && Number(a.personale) !== 1 && (a.inizio || "").slice(0, 10) === g && statoIncasso(a).da)
         .sort((x, y) => x.inizio.localeCompare(y.inizio)).map((a) => Object.assign({ giorniFa: giorniFa(a.inizio), cliente: nomeCliente(a) }, a));
       return del.concat(daIncassare(7, oggi).filter((a) => !del.some((x) => x.uid === a.uid)));
     }

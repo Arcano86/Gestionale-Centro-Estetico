@@ -55,6 +55,8 @@
   const nomeC = (c) => `${c.cognome || ""} ${c.nome || ""}`.trim() || "(senza nome)";
   const COLORI = ["#b5547a", "#3b82a0", "#6a9a3c", "#d98a1e", "#7b5cb8", "#2e8b7a"];
   const VIOLA = "#8e24aa";
+  const AZZURRO = "#039be5";                    // appuntamenti saltati (la cliente non è venuta)
+  const salt1 = (a) => Number(a && a.saltato) === 1;
   const pers1 = (a) => Number(a && a.personale) === 1;   // online può arrivare come testo "0"/"1": solo 1 vale                      // appuntamenti non lavorativi
   function coloreOp(uid) {
     const ids = lista("operatrici").map((o) => o.uid).sort();
@@ -115,7 +117,7 @@
       .sort((x, y) => x.inizio.localeCompare(y.inizio));
   }
   function badgeIncasso(a) {
-    if (pers1(a) || a.stato === "annullato" || (a.inizio || "").slice(0, 10) > C.fmtData(new Date())) return null;
+    if (pers1(a) || salt1(a) || a.stato === "annullato" || (a.inizio || "").slice(0, 10) > C.fmtData(new Date())) return null;
     const st = C.statoIncasso(a);
     if (st.da) return h("div", { class: "inc" }, "€ da incassare" + (st.residuo ? " " + GEVoce.euroC(st.residuo) : ""));
     return h("div", { class: "pag" }, "✓ pagato " + GEVoce.euroC(st.pagato));
@@ -128,7 +130,7 @@
   }
   /* eseguito: già segnato dal PC oppure fascia oraria finita (il PC lo registra da solo quando è acceso) */
   function finito(a, fine) {
-    if (pers1(a)) return false;                          // non lavorativo: niente eseguito né incasso
+    if (pers1(a) || salt1(a)) return false;              // non lavorativo o saltato: niente eseguito né incasso
     if (a.stato === "eseguito") return true;
     return (a.stato === "attivo" || !a.stato) && !!fine && fine.getTime() <= Date.now();
   }
@@ -141,9 +143,10 @@
         cli && cli.allergie ? h("span", { class: "all" }, "⚠ allergie") : null),
       h("div", { class: "dt" }, h("span", { class: "tt" }, tr ? tr.nome : a.trattamento_libero || ""),
         op && mostraOperatrice(a) ? h("span", {}, " · " + op.nome) : null,
-        finito(a, f) ? h("span", { class: "esg" }, " ✓ eseguito") : null),
+        salt1(a) ? h("span", { class: "sal" }, " ⤼ saltato") : finito(a, f) ? h("span", { class: "esg" }, " ✓ eseguito") : null),
       badgeIncasso(a)));
-    e.style.borderLeftColor = pers1(a) ? VIOLA : coloreOp(a.operatrice_id);
+    e.style.borderLeftColor = salt1(a) ? AZZURRO : pers1(a) ? VIOLA : coloreOp(a.operatrice_id);
+    if (salt1(a)) { e.style.background = "#e3f3fc"; e.style.borderColor = AZZURRO; e.style.borderLeftColor = AZZURRO; }
     if (pers1(a)) { const t = e.querySelector(".tt"); if (t) t.style.color = VIOLA; }
     return e;
   }
@@ -263,8 +266,9 @@
           b.style.left = `calc((100% - ${striscia + 4}px) * ${c / n} + 2px)`;
           b.style.width = `calc((100% - ${striscia + 4}px) / ${n} - 2px)`;
           b.style.right = "auto";
-          b.style.borderLeftColor = pers1(a) ? VIOLA : coloreOp(a.operatrice_id);
+          b.style.borderLeftColor = salt1(a) ? AZZURRO : pers1(a) ? VIOLA : coloreOp(a.operatrice_id);
           if (pers1(a)) b.style.background = "#f1e1f8";
+          if (salt1(a)) { b.style.background = "#e3f3fc"; b.style.borderColor = AZZURRO; }
           col.append(b);
           if (!rif) { rif = b; }
         });
@@ -410,6 +414,10 @@
       const r = Object.assign({}, a, { stato: "annullato" });
       await C.salvaRiga("appuntamenti", r); chiudiFoglio(); sincroDopo();
     };
+    const salta = async () => {
+      const r = Object.assign({}, a, { saltato: salt1(a) ? 0 : 1 });
+      await C.salvaRiga("appuntamenti", r); chiudiFoglio(); sincroDopo();
+    };
     apriFoglio(nuovo ? "Nuovo appuntamento" : "Appuntamento", h("div", {},
       a && a.serie_id ? h("div", { class: "nota" }, "↻ Fa parte di una serie ripetuta. Le modifiche dal telefono valgono solo per questo appuntamento (per cambiare tutta la serie usa il gestionale sul PC).") : null,
       h("div", { class: "riga-pers" }, h("label", {}, "Cliente"), h("label", { class: "pers" }, h("span", {}, "Non lavorativo "), pers)), cli, sugg, alle,
@@ -420,7 +428,8 @@
       h("div", { class: "azioni" }, h("button", { class: "btn pri", onclick: salva }, nuovo ? "Salva" : "Salva / sposta")),
       nuovo ? null : h("div", { class: "azioni" }, h("button", { class: "btn", onclick: () => formIncasso(a) }, "€ Incassa")),
       h("div", { class: "azioni" }, h("button", { class: "btn", type: "button", onclick: () => formCliente(null, (nc) => { cid = nc.uid; cli.value = nomeC(nc); sugg.replaceChildren(); mostraAll(); }) }, "+ Nuova cliente"),
-        nuovo ? null : h("button", { class: "btn ko", onclick: annulla }, "Annulla appuntamento"))));
+        nuovo ? null : h("button", { class: "btn ko", onclick: annulla }, "Annulla appuntamento")),
+      nuovo ? null : h("div", { class: "azioni" }, h("button", { class: "btn salt", onclick: salta }, salt1(a) ? "Togli «saltato»" : "⤼ Segna come saltato"))));
   }
 
 

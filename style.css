@@ -88,3 +88,5 @@ input[type=checkbox]{width:28px;min-height:28px;vertical-align:middle}
 #corpo .avv{margin:0 0 10px;font-size:14px}
 
 .riga-pers{display:flex;justify-content:space-between;align-items:flex-end}.riga-pers .pers{display:flex;align-items:center;gap:6px;color:#8e24aa;font-size:14px;margin:0}
+.card .dt .sal{color:#039be5;font-weight:700}
+.btn.salt{color:#039be5;border-color:#039be5}
