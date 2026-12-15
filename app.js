@@ -54,7 +54,8 @@
   const lista = (t) => Object.values(S.dati[t]);
   const nomeC = (c) => `${c.cognome || ""} ${c.nome || ""}`.trim() || "(senza nome)";
   const COLORI = ["#b5547a", "#3b82a0", "#6a9a3c", "#d98a1e", "#7b5cb8", "#2e8b7a"];
-  const VIOLA = "#8e24aa";                      // appuntamenti non lavorativi
+  const VIOLA = "#8e24aa";
+  const pers1 = (a) => Number(a && a.personale) === 1;   // online può arrivare come testo "0"/"1": solo 1 vale                      // appuntamenti non lavorativi
   function coloreOp(uid) {
     const ids = lista("operatrici").map((o) => o.uid).sort();
     return COLORI[Math.max(0, ids.indexOf(uid)) % COLORI.length];
@@ -114,7 +115,7 @@
       .sort((x, y) => x.inizio.localeCompare(y.inizio));
   }
   function badgeIncasso(a) {
-    if (a.stato === "annullato" || (a.inizio || "").slice(0, 10) > C.fmtData(new Date())) return null;
+    if (pers1(a) || a.stato === "annullato" || (a.inizio || "").slice(0, 10) > C.fmtData(new Date())) return null;
     const st = C.statoIncasso(a);
     if (st.da) return h("div", { class: "inc" }, "€ da incassare" + (st.residuo ? " " + GEVoce.euroC(st.residuo) : ""));
     return h("div", { class: "pag" }, "✓ pagato " + GEVoce.euroC(st.pagato));
@@ -127,6 +128,7 @@
   }
   /* eseguito: già segnato dal PC oppure fascia oraria finita (il PC lo registra da solo quando è acceso) */
   function finito(a, fine) {
+    if (pers1(a)) return false;                          // non lavorativo: niente eseguito né incasso
     if (a.stato === "eseguito") return true;
     return (a.stato === "attivo" || !a.stato) && !!fine && fine.getTime() <= Date.now();
   }
@@ -141,8 +143,8 @@
         op && mostraOperatrice(a) ? h("span", {}, " · " + op.nome) : null,
         finito(a, f) ? h("span", { class: "esg" }, " ✓ eseguito") : null),
       badgeIncasso(a)));
-    e.style.borderLeftColor = a.personale ? VIOLA : coloreOp(a.operatrice_id);
-    if (a.personale) { const t = e.querySelector(".tt"); if (t) t.style.color = VIOLA; }
+    e.style.borderLeftColor = pers1(a) ? VIOLA : coloreOp(a.operatrice_id);
+    if (pers1(a)) { const t = e.querySelector(".tt"); if (t) t.style.color = VIOLA; }
     return e;
   }
   /* mini calendario del mese: un tocco su un giorno porta alla vista Giorno */
@@ -261,8 +263,8 @@
           b.style.left = `calc((100% - ${striscia + 4}px) * ${c / n} + 2px)`;
           b.style.width = `calc((100% - ${striscia + 4}px) / ${n} - 2px)`;
           b.style.right = "auto";
-          b.style.borderLeftColor = a.personale ? VIOLA : coloreOp(a.operatrice_id);
-          if (a.personale) b.style.background = "#f1e1f8";
+          b.style.borderLeftColor = pers1(a) ? VIOLA : coloreOp(a.operatrice_id);
+          if (pers1(a)) b.style.background = "#f1e1f8";
           col.append(b);
           if (!rif) { rif = b; }
         });
@@ -364,7 +366,7 @@
     const dur = h("input", { type: "number", inputmode: "numeric", min: "5", max: "600", step: "5", value: a ? a.durata || "" : "" });
     const prz = h("input", { inputmode: "decimal", placeholder: "come da listino", value: a && a.prezzo != null ? String(a.prezzo).replace(".", ",") : "" });
     const pers = h("input", { type: "checkbox" });
-    pers.checked = !!(a && a.personale);
+    pers.checked = !!(a && pers1(a));
     if (a) { selOp.value = a.operatrice_id || ""; selTr.value = a.trattamento_id || (a.trattamento_libero ? "__altro" : ""); }
     else { try { selOp.value = localStorage.getItem("ge_op_def") || localStorage.getItem("ge_ultima_op") || ""; } catch (e) { /* niente */ } if (!selOp.value) { try { selOp.value = localStorage.getItem("ge_ultima_op") || ""; } catch (e) { /* niente */ } } if (ops.length === 1) selOp.value = ops[0].uid; if (pre.op) selOp.value = pre.op; }
     const mostraAll = () => alle.replaceChildren(...[banner(S.dati.clienti[cid])].filter(Boolean));
