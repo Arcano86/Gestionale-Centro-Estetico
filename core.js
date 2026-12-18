@@ -276,7 +276,11 @@
       return del.concat(daIncassare(7, oggi).filter((a) => !del.some((x) => x.uid === a.uid)));
     }
     async function registraPagamento(a, cent, metodo, quando) {
-      quando = quando || new Date();
+      if (!quando) {                                   // incasso di un giorno passato: resta nel giorno dell'appuntamento
+        quando = new Date();
+        const ini = leggiInizio(a.inizio);
+        if (ini && ini.toDateString() !== quando.toDateString() && ini < quando) quando = ini;
+      }
       const t = S.dati.trattamenti[a.trattamento_id];
       if (!Number.isInteger(cent) || cent <= 0 || cent > 100000000) throw new Error("Importo non valido");
       if (!["contanti", "carta", "bonifico"].includes(metodo)) throw new Error("Metodo non valido");
