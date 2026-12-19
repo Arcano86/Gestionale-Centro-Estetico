@@ -275,7 +275,13 @@
         .sort((x, y) => x.inizio.localeCompare(y.inizio)).map((a) => Object.assign({ giorniFa: giorniFa(a.inizio), cliente: nomeCliente(a) }, a));
       return del.concat(daIncassare(7, oggi).filter((a) => !del.some((x) => x.uid === a.uid)));
     }
+    const incassiInCorso = new Map();          // (appuntamento, importo, metodo) -> istante: contro doppi tocchi e doppioni
     async function registraPagamento(a, cent, metodo, quando) {
+      const chiave = a.uid + "|" + cent + "|" + metodo, ora = Date.now();
+      const doppio = Object.values(S.dati.pagamenti).some((p) => p.appuntamento_id === a.uid && !p.annullato && p.importo_cent === cent
+        && p.metodo === metodo && p.mod_ts && ora - p.mod_ts < 120000);
+      if (doppio || ora - (incassiInCorso.get(chiave) || 0) < 120000) throw new Error("Questo stesso incasso è appena stato registrato: controlla l'elenco. Se è davvero un secondo pagamento uguale, riprova tra due minuti.");
+      incassiInCorso.set(chiave, ora);
       if (!quando) {                                   // incasso di un giorno passato: resta nel giorno dell'appuntamento
         quando = new Date();
         const ini = leggiInizio(a.inizio);

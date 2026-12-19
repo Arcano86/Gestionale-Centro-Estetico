@@ -450,9 +450,9 @@
   }
   async function conferma(a, cent, metodo) {
     const st = C.statoIncasso(a);
-    if (st.residuo !== null && cent > st.residuo && !confirm(`${euroC(cent)} supera quanto resta da pagare (${euroC(st.residuo)}). Registrare comunque?`)) return false;
+    if (st.residuo !== null && cent > st.residuo && !confirm(st.residuo === 0 ? `Questo appuntamento risulta GIÀ PAGATO per intero (${euroC(st.pagato)}). Registrare un altro incasso di ${euroC(cent)}?` : `${euroC(cent)} supera quanto resta da pagare (${euroC(st.residuo)}). Registrare comunque?`)) return false;
     if (cent > 50000 && !confirm(`Importo elevato: ${euroC(cent)}. Registrare?`)) return false;
-    await C.registraPagamento(a, cent, metodo);
+    try { await C.registraPagamento(a, cent, metodo); } catch (e) { avviso(e.message || "Registrazione non riuscita.", true); return false; }
     sincroDopo();
     avviso(`Registrato ${euroC(cent)} – ${C.nomeCliente(a)}`);
     return true;
@@ -538,7 +538,7 @@
         if (x.cent > 50000) avvisi.push(`${C.nomeCliente(x.a)}: importo elevato.`); });
       const tot = l.reduce((n, x) => n + x.cent, 0);
       if (!confirm(`Registrare ${l.length} incass${l.length === 1 ? "o" : "i"} per ${euroC(tot)}?\n\n${righeTesto.join("\n")}${avvisi.length ? "\n\nAttenzione:\n" + avvisi.join("\n") : ""}`)) return;
-      for (const x of l) { await C.registraPagamento(x.a, x.cent, x.met); fatti.push(`✓ ${C.nomeCliente(x.a)} – ${euroC(x.cent)} (${METODI[x.met]})`); }
+      for (const x of l) { try { await C.registraPagamento(x.a, x.cent, x.met); } catch (e) { avviso(`${C.nomeCliente(x.a)}: ${e.message}`, true); continue; } fatti.push(`✓ ${C.nomeCliente(x.a)} – ${euroC(x.cent)} (${METODI[x.met]})`); }
       sincroDopo();
       riepilogo.replaceChildren(h("div", { class: "nota" }, h("b", {}, "Registrati ora:"), ...fatti.flatMap((t) => [h("br"), t])));
       testo.value = ""; righe = []; stato.replaceChildren(); disegnaElenco(); disegna();
