@@ -159,7 +159,7 @@
       if (a.stato === "annullato") return;
       const g = (a.inizio || "").slice(0, 10);
       conta[g] = (conta[g] || 0) + 1;
-      if (g <= oggiS && C.statoIncasso(a).da) aperti[g] = true;
+      if (g <= oggiS && Number(a.saltato) !== 1 && Number(a.personale) !== 1 && C.statoIncasso(a).da) aperti[g] = true;
     });
     const nomiMese = m.toLocaleDateString("it-IT", { month: "long", year: "numeric" });
     const nav = h("div", { class: "giorno" },
