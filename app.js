@@ -390,7 +390,7 @@
       if (!selOp.value) { avviso("Scegli l'operatrice.", true); return; }
       if (!(d >= 5 && d <= 600)) { avviso("Durata non valida (5–600 minuti).", true); return; }
       if (!cid && !cli.value.trim()) { avviso("Scegli la cliente o scrivi un nome.", true); return; }
-      if (!selTr.value) { avviso("Scegli il trattamento.", true); return; }
+      if (!selTr.value && !pers.checked) { avviso("Scegli il trattamento.", true); return; }
       if (selTr.value === "__altro" && !trLib.value.trim()) { avviso("Scrivi il nome del trattamento.", true); return; }
       let prezzo = null;
       if (prz.value.trim()) {
@@ -403,7 +403,7 @@
       if (msg.length && !confirm(msg.join("\n") + "\n\nSalvare comunque?")) return;
       const r = a ? Object.assign({}, a) : { uid: C.nuovoUid(), stato: "attivo", serie_id: null };
       Object.assign(r, { cliente_id: cid, cliente_libero: libero, operatrice_id: selOp.value, inizio: C.fmtInizio(inizio), durata: d, prezzo,
-        trattamento_id: selTr.value === "__altro" ? null : selTr.value, trattamento_libero: selTr.value === "__altro" ? trLib.value.trim() : null, personale: pers.checked ? 1 : 0 });
+        trattamento_id: selTr.value === "__altro" ? null : (selTr.value || null), trattamento_libero: selTr.value === "__altro" ? trLib.value.trim() : null, personale: pers.checked ? 1 : 0 });
       await C.salvaRiga("appuntamenti", r);
       try { localStorage.setItem("ge_ultima_op", selOp.value); } catch (e) { /* niente */ }
       V.giorno = midnight(inizio);
